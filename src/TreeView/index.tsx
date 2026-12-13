@@ -1,6 +1,6 @@
 import cx from "classnames";
 import PropTypes from "prop-types";
-import React, { useEffect, useReducer, useRef } from "react";
+import React, { useEffect, useMemo, useReducer, useRef } from "react";
 import { ITreeViewState, treeReducer, TreeViewAction } from "./reducer";
 import {
   ClickActions,
@@ -88,12 +88,27 @@ const useTree = ({
   focusedId,
 }: IUseTreeProps) => {
   const treeParentNode = getTreeParent(data);
+  // Ids in controlled props may refer to nodes that are not in `data` (e.g.
+  // after filtering), so only the ones that exist are used.
+  const nodeIdsInData = useMemo(() => new Set(data.map((node) => node.id)), [
+    data,
+  ]);
+  const existingSelectedIds = controlledSelectedIds?.filter((id) =>
+    nodeIdsInData.has(id)
+  );
+  const existingExpandedIds = controlledExpandedIds?.filter((id) =>
+    nodeIdsInData.has(id)
+  );
+  // Re-sync when a controlled id appears in or disappears from data (e.g. lazy
+  // loading or filtering), even if the prop itself did not change.
+  const existingSelectedKey = JSON.stringify(existingSelectedIds);
+  const existingExpandedKey = JSON.stringify(existingExpandedIds);
   const [state, dispatch] = useReducer(treeReducer, {
-    selectedIds: new Set<NodeId>(controlledSelectedIds || defaultSelectedIds),
-    controlledIds: new Set<NodeId>(controlledSelectedIds),
+    selectedIds: new Set<NodeId>(existingSelectedIds || defaultSelectedIds),
+    controlledIds: new Set<NodeId>(existingSelectedIds),
     tabbableId: treeParentNode.children[0],
     isFocused: false,
-    expandedIds: new Set<NodeId>(controlledExpandedIds || defaultExpandedIds),
+    expandedIds: new Set<NodeId>(existingExpandedIds || defaultExpandedIds),
     halfSelectedIds: new Set<NodeId>(),
     lastUserSelect: treeParentNode.children[0],
     lastInteractedWith: null,
@@ -117,6 +132,7 @@ const useTree = ({
   useEffect(() => {
     if (onSelect != null && onSelect !== noop) {
       for (const toggledId of toggledIds) {
+        if (!nodeIdsInData.has(toggledId)) continue;
         const isBranch =
           isBranchNode(data, toggledId) ||
           !!getTreeNode(data, tabbableId)?.isBranch;
@@ -163,6 +179,7 @@ const useTree = ({
     const toggledExpandIds = symmetricDifference(expandedIds, prevExpandedIds);
     if (onExpand != null && onExpand !== noop) {
       for (const id of toggledExpandIds) {
+        if (!nodeIdsInData.has(id)) continue;
         onExpand({
           element: getTreeNode(data, id),
           isExpanded: expandedIds.has(id),
@@ -189,6 +206,7 @@ const useTree = ({
     const toggledExpandIds = symmetricDifference(expandedIds, prevExpandedIds);
     if (onLoadData) {
       for (const id of toggledExpandIds) {
+        if (!nodeIdsInData.has(id)) continue;
         onLoadData({
           element: getTreeNode(data, id),
           isExpanded: expandedIds.has(id),
@@ -254,18 +272,18 @@ const useTree = ({
   }, [data]);
 
   const toggledControlledIds = symmetricDifference(
-    new Set(controlledSelectedIds),
+    new Set(existingSelectedIds),
     selectedIds
   );
 
   useEffect(() => {
-    const selectedIdsToUse = controlledSelectedIds || defaultSelectedIds;
+    const selectedIdsToUse = existingSelectedIds || defaultSelectedIds;
 
-    if (!!controlledSelectedIds) {
+    if (!!existingSelectedIds) {
       toggledControlledIds.size &&
         dispatch({
           type: treeTypes.controlledSelectMany,
-          ids: controlledSelectedIds,
+          ids: existingSelectedIds,
           multiSelect,
         });
     }
@@ -283,10 +301,10 @@ const useTree = ({
           });
       }
     }
-  }, [controlledSelectedIds]);
+  }, [controlledSelectedIds, existingSelectedKey]);
 
   useEffect(() => {
-    const toggleControlledExpandedIds = new Set<NodeId>(controlledExpandedIds);
+    const toggleControlledExpandedIds = new Set<NodeId>(existingExpandedIds);
     //nodes need to be expanded
     const diffExpandedIds = difference(
       toggleControlledExpandedIds,
@@ -300,6 +318,15 @@ const useTree = ({
     //controlled collapsing
     if (diffCollapseIds.size) {
       for (const id of diffCollapseIds) {
+        if (!nodeIdsInData.has(id)) {
+          // the node is gone from data, only drop it from the expanded state
+          dispatch({
+            type: treeTypes.collapseMany,
+            ids: [id],
+            lastInteractedWith: null,
+          });
+          continue;
+        }
         if (isBranchNode(data, id) || getTreeNode(data, id).isBranch) {
           const ids = [id, ...getDescendants(data, id, new Set<number>())];
           dispatch({
@@ -331,7 +358,7 @@ const useTree = ({
         }
       }
     }
-  }, [controlledExpandedIds]);
+  }, [controlledExpandedIds, existingExpandedKey]);
 
   //Update parent if a child changes
   useEffect(() => {
