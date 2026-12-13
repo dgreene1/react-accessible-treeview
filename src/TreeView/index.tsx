@@ -725,7 +725,10 @@ const handleKeyDown = ({
 }) => (event: React.KeyboardEvent) => {
   const element = getTreeNode(data, tabbableId);
   const id = element.id;
-  if (event.ctrlKey) {
+  // Ctrl+Alt on a printable key is AltGr on Windows/Linux, so it is not a shortcut
+  const isAltGrCharacter =
+    event.ctrlKey && event.altKey && event.key.length === 1;
+  if (event.ctrlKey && !isAltGrCharacter) {
     if (event.key === "a" && clickAction !== clickActions.focus) {
       event.preventDefault();
       const dataWithoutRoot = data.filter((x) => x.parent !== null);
@@ -972,10 +975,21 @@ const handleKeyDown = ({
         dispatch({ type: treeTypes.toggle, id, lastInteractedWith: id });
       return;
     default:
-      if (event.key.length === 1) {
+      if (
+        event.key.length === 1 &&
+        !event.metaKey &&
+        event.ctrlKey === event.altKey
+      ) {
         let currentId = getNextAccessible(data, id, expandedIds);
+        let hasWrapped = false;
         while (currentId !== id) {
           if (currentId == null) {
+            // The current node may not be reachable (e.g. inside a collapsed
+            // branch), so wrap around only once to avoid looping forever.
+            if (hasWrapped) {
+              return;
+            }
+            hasWrapped = true;
             currentId = getTreeParent(data).children[0];
             continue;
           }
