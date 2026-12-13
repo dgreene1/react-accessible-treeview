@@ -26,6 +26,7 @@ title: API Reference
 | `focusedId`              | `number` or `string` | `optional`    | (Controlled) id of node to focus                                                                                                                                          |
 | `clickAction`            | `enum`               | `SELECT`      | Action to perform on click. One of: EXCLUSIVE_SELECT, FOCUS, SELECT                                                                                                       |
 | `onBlur`                 | `func`               | `noop`        | Custom onBlur event that is triggered when focusing out of the component as a whole (moving focus between the nodes won't trigger it).                                    |
+| `onKeyDown`              | `func`               | `undefined`   | Custom keydown handler on the tree. It runs before the built-in keyboard navigation; call `event.preventDefault()` in it to skip the built-in handling for that key.      |
 
 <br/> <br/>
 
