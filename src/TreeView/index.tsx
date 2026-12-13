@@ -571,6 +571,8 @@ export interface ITreeViewProps<M extends IFlatMetadata = IFlatMetadata> {
     treeState: ITreeViewState;
     dispatch: React.Dispatch<TreeViewAction>;
   }) => void;
+  /** Custom onKeyDown handler. It runs before the built-in keyboard navigation; call `event.preventDefault()` to skip the built-in handling for that key. */
+  onKeyDown?: React.KeyboardEventHandler<HTMLUListElement>;
   /** Id of the node to focus */
   focusedId?: NodeId;
 }
@@ -601,6 +603,7 @@ const TreeView = React.forwardRef(function TreeView<
     expandedIds,
     focusedId,
     onBlur,
+    onKeyDown,
     ...other
   }: ITreeViewProps<M>,
   ref: React.ForwardedRef<HTMLUListElement>
@@ -650,21 +653,30 @@ const TreeView = React.forwardRef(function TreeView<
           dispatch({ type: treeTypes.blur });
         });
       }}
-      onKeyDown={handleKeyDown({
-        data,
-        tabbableId: state.tabbableId,
-        expandedIds: state.expandedIds,
-        selectedIds: state.selectedIds,
-        disabledIds: state.disabledIds,
-        halfSelectedIds: state.halfSelectedIds,
-        clickAction,
-        dispatch,
-        propagateCollapse,
-        propagateSelect,
-        multiSelect,
-        expandOnKeyboardSelect,
-        togglableSelect,
-      })}
+      onKeyDown={(event) => {
+        // only skip the built-in handling if the user's handler prevented it,
+        // not when the event was already prevented before reaching the tree
+        const wasPrevented = event.defaultPrevented;
+        onKeyDown && onKeyDown(event);
+        if (!wasPrevented && event.defaultPrevented) {
+          return;
+        }
+        handleKeyDown({
+          data,
+          tabbableId: state.tabbableId,
+          expandedIds: state.expandedIds,
+          selectedIds: state.selectedIds,
+          disabledIds: state.disabledIds,
+          halfSelectedIds: state.halfSelectedIds,
+          clickAction,
+          dispatch,
+          propagateCollapse,
+          propagateSelect,
+          multiSelect,
+          expandOnKeyboardSelect,
+          togglableSelect,
+        })(event);
+      }}
       {...other}
     >
       {getTreeParent(data).children.map((x, index) => (
@@ -1003,6 +1015,9 @@ TreeView.propTypes = {
 
   /** Function called when a node changes its selected state */
   onSelect: PropTypes.func,
+
+  /** Custom onKeyDown handler, called before the built-in keyboard navigation (skipped if it calls preventDefault) */
+  onKeyDown: PropTypes.func,
 
   /** Function called when a single node is manually selected/unselected. */
   onNodeSelect: PropTypes.func,
