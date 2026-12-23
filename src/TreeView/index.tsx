@@ -890,11 +890,14 @@ const handleKeyDown = ({
       event.preventDefault();
       if (isBranchNode(data, id) || element.isBranch) {
         if (expandedIds.has(tabbableId)) {
-          dispatch({
-            type: treeTypes.focus,
-            id: element.children[0],
-            lastInteractedWith: element.children[0],
-          });
+          // An expanded async branch may not have loaded its children yet.
+          if (element.children?.length) {
+            dispatch({
+              type: treeTypes.focus,
+              id: element.children[0],
+              lastInteractedWith: element.children[0],
+            });
+          }
         } else {
           dispatch({ type: treeTypes.expand, id, lastInteractedWith: id });
         }
